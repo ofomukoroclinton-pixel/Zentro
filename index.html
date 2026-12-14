@@ -4589,23 +4589,55 @@ setTimeout(()=>{
   }
 
   function navigateZ(pageName) {
-    const target = $z('page-'+pageName);
-    if (!target) { console.warn('Zentro page missing:',pageName); return; }
-    if (typeof zentroOpenPage === 'function') zentroOpenPage(pageName);
-    else { document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));target.classList.add('active'); }
-    document.querySelectorAll('.nav-btn[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===pageName));
-    try { localStorage.setItem('zentroLastPage',pageName); } catch (_) {}
-    const loaders = {home:()=>{loadFeed();if(typeof zentroLoadPolls==='function')zentroLoadPolls();if(typeof zentroLoadStoriesPreview==='function')zentroLoadStoriesPreview();},discover:()=>loadZentroDiscover(),matches:()=>loadZentroMatches(),messages:()=>loadZentroMessageContacts(),communities:()=>loadZentroCommunities(),notifications:()=>loadZentroNotifications(),settings:()=>zentroLoadPrivacy(),saved:()=>zentroLoadSavedPosts(),stories:()=>zentroLoadStories(),announcements:()=>zentroLoadAnnouncements(),videos:()=>window.zentroLoadVideoFeed?.(),founder:()=>zentroLoadFounderDashboard()};
-    try { if(loaders[pageName]) Promise.resolve(loaders[pageName]()).catch(e=>console.error('Zentro page load failed:',pageName,e)); } catch(e) { console.error(e); }
-    window.scrollTo({top:0,behavior:'auto'});
+    // Switch the visible page first. A failed data request must never leave a blank screen.
+    pageName = String(pageName || 'home').trim();
+    const target = $z('page-' + pageName);
+    if (!target) { console.warn('Zentro page missing:', pageName); return false; }
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    target.classList.add('active');
+    document.querySelectorAll('.nav-btn[data-page]').forEach(b => {
+      b.classList.toggle('active', b.dataset.page === pageName);
+    });
+    const moreSheet = $z('zentroMoreSheet');
+    if (moreSheet) moreSheet.classList.remove('open');
+    try { localStorage.setItem('zentroLastPage', pageName); } catch (_) {}
+    try { window.scrollTo({top: 0, behavior: 'auto'}); } catch (_) {}
+
+    // Resolve loaders only when present; isolate failures from the page switch.
+    const loaders = {
+      home: () => { if (typeof loadFeed === 'function') loadFeed({force:true}); if (typeof zentroLoadPolls === 'function') zentroLoadPolls(); if (typeof zentroLoadStoriesPreview === 'function') zentroLoadStoriesPreview(); },
+      discover: () => { if (typeof loadZentroDiscover === 'function') loadZentroDiscover(); },
+      matches: () => { if (typeof loadZentroMatches === 'function') loadZentroMatches(); },
+      messages: () => { if (typeof loadZentroMessageContacts === 'function') loadZentroMessageContacts(); },
+      profile: () => { if (typeof loadMyProfile === 'function') loadMyProfile(); },
+      communities: () => { if (typeof loadZentroCommunities === 'function') loadZentroCommunities(); },
+      live: () => { if (typeof loadLiveRooms === 'function') loadLiveRooms(); },
+      notifications: () => { if (typeof loadZentroNotifications === 'function') loadZentroNotifications(); },
+      settings: () => { if (typeof zentroLoadPrivacy === 'function') zentroLoadPrivacy(); },
+      saved: () => { if (typeof zentroLoadSavedPosts === 'function') zentroLoadSavedPosts(); },
+      stories: () => { if (typeof zentroLoadStories === 'function') zentroLoadStories(); },
+      announcements: () => { if (typeof zentroLoadAnnouncements === 'function') zentroLoadAnnouncements(); },
+      videos: () => { if (typeof window.zentroLoadVideoFeed === 'function') window.zentroLoadVideoFeed(); },
+      founder: () => { if (typeof zentroLoadFounderDashboard === 'function') zentroLoadFounderDashboard(); },
+      help: () => {}
+    };
+    try {
+      if (loaders[pageName]) {
+        const result = loaders[pageName]();
+        if (result && typeof result.catch === 'function') result.catch(err => console.error('Zentro page data load failed:', pageName, err));
+      }
+    } catch (err) { console.error('Zentro page data load failed:', pageName, err); }
+    return true;
   }
   ensureMoreSheet();
 
   // Single authoritative navigation handler; prevents conflicting legacy listeners.
   document.addEventListener('click', function(e) {
-    const openPage = e.target.closest('[data-open-page]');
+    const origin = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement);
+    if (!origin || typeof origin.closest !== 'function') return;
+    const openPage = origin.closest('[data-open-page]');
     if (openPage) { e.preventDefault(); e.stopImmediatePropagation(); navigateZ(openPage.dataset.openPage); return; }
-    const nav = e.target.closest('.nav-btn[data-page]');
+    const nav = origin.closest('.nav-btn[data-page]');
     if (nav) { e.preventDefault(); e.stopImmediatePropagation(); navigateZ(nav.dataset.page); return; }
   }, true);
 
@@ -4785,6 +4817,25 @@ setTimeout(()=>{
   // Publish text + photo in one atomic user flow, using the existing post-images bucket.
   document.addEventListener('submit', async function(e) {
     const form=e.target;
+    if(form?.id==='zentroPollForm'){
+      e.preventDefault(); e.stopImmediatePropagation();
+      const question=($z('zentroPollQuestion')?.value||'').trim();
+      const options=($z('zentroPollOptions')?.value||'').split(/\n|,/).map(x=>x.trim()).filter(Boolean);
+      const btn=form.querySelector('button[type="submit"]');
+      const notify=(msg,type='info')=>{if(typeof showPageMessage==='function')showPageMessage(msg,type);else if(typeof zentroFeatureMessage==='function')zentroFeatureMessage(msg,type);};
+      if(!currentUser){notify('Please sign in before publishing a poll.','error');return;}
+      if(!question||options.length<2||options.length>6){notify('Enter a question and between 2 and 6 answer options.','error');return;}
+      if(btn){btn.disabled=true;btn.textContent='Publishing…';}
+      try{
+        const {error}=await supabaseClient.from('zentro_polls').insert({creator_id:currentUser.id,question,options});
+        if(error)throw error;
+        form.reset();
+        if(typeof zentroLoadPolls==='function')await zentroLoadPolls();
+        notify('Your poll has been published.','success');
+      }catch(err){console.error('Zentro poll publish failed:',err);notify('Poll was not published: '+(err.message||'check your connection and poll permissions.'),'error');}
+      finally{if(btn){btn.disabled=false;btn.textContent='Publish Poll';}}
+      return;
+    }
     if(form?.id==='createPostForm'){
       e.preventDefault();e.stopImmediatePropagation();
       if(!currentUser){showPageMessage('Please sign in before publishing.','error');return;}

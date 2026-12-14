@@ -7,6 +7,10 @@
 <title>Zentro — Real People. Meaningful Connections.</title>
 <meta name="description" content="Zentro helps real people connect, share, discover communities, and build meaningful connections." />
 <meta name="color-scheme" content="dark light" />
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zentro">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
 
 
@@ -17,6 +21,8 @@
 <link rel="apple-touch-icon" href="./icon-192.png">
 <!-- Added for App Install - END -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script id="zentro-v2-shortcut-routing">try{const zPage=new URLSearchParams(location.search).get('page');if(['home','messages','discover','live','settings','videos'].includes(zPage))localStorage.setItem('zentroLastPage',zPage);}catch(_){}</script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.15.6/dist/livekit-client.umd.min.js"></script>
   
 <style>
 :root {
@@ -487,6 +493,20 @@ a {
   .zentro-help-card p{line-height:1.55}
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
+
+<style id="zentro-v2-verification-styles">
+#zentroV2VerificationForm[hidden]{display:none!important}
+.zv2-review-card{border:1px solid var(--border);border-radius:16px;padding:14px;margin:12px 0;background:var(--panel)}
+.zv2-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
+.zv2-evidence{display:block;width:100%;max-height:220px;object-fit:contain;background:#080b13;border:1px solid var(--border);border-radius:12px;cursor:zoom-in}
+.zv2-evidence-link{display:block;color:var(--accent2);overflow-wrap:anywhere;margin:6px 0}
+#zentroV2EvidenceViewer{position:fixed;inset:0;z-index:2147483600;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;padding:12px}
+#zentroV2EvidenceViewer.open{display:flex}
+#zentroV2EvidenceViewer img{max-width:96vw;max-height:78dvh;object-fit:contain;transform-origin:center;transition:transform .12s}
+#zentroV2EvidenceViewer .zv2-viewer-controls{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;display:flex;gap:8px;flex-wrap:wrap}
+#zentroV2EvidenceViewer button{width:auto;min-width:42px}
+@media(max-width:520px){.zv2-review-grid{grid-template-columns:1fr}}
+</style>
 </head>
 
 <body>
@@ -938,34 +958,27 @@ a {
       <!-- LIVE AND AUDIO -->
       <section id="page-live" class="page">
         <h1 class="page-title">Live & Audio</h1>
-
         <div class="card">
-          <h3>🎥 Live Video Rooms</h3>
-          <p class="muted">
-            A place to meet and talk face-to-face.
-          </p>
-          <p>
-            Live video requires a separate real-time video service
-            before broadcasting can work.
-          </p>
-          <button id="liveVideoInfoBtn" class="secondary" type="button">
-            Learn About Live Video
-          </button>
+          <h3>🎥 Start a live room</h3>
+          <p class="muted">Broadcast live video or host an audio room. Viewers can join while your room is live.</p>
+          <form id="zentroV2LiveForm">
+            <label for="zentroV2LiveTitle">Room title</label>
+            <input id="zentroV2LiveTitle" maxlength="120" placeholder="What are you talking about?" required>
+            <label for="zentroV2LiveMode">Room type</label>
+            <select id="zentroV2LiveMode"><option value="video">Live video</option><option value="audio">Live audio</option></select>
+            <button class="primary" type="submit">Go Live</button>
+          </form>
         </div>
-
         <div class="card">
-          <h3>🎙️ Live Audio Rooms</h3>
-          <p class="muted">
-            Talk with people in real time.
-          </p>
-          <p>
-            Live audio also requires a real-time audio service
-            before rooms can become active.
-          </p>
-          <button id="liveAudioInfoBtn" class="secondary" type="button">
-            Learn About Live Audio
-          </button>
+          <h3>🔴 Live now</h3>
+          <div id="zentroV2LiveRooms" aria-live="polite">Sign in to see live rooms.</div>
         </div>
+        <div id="zentroV2LiveStage" class="card" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 id="zentroV2LiveStageTitle">Live room</h3><div class="feature-actions"><button id="zentroV2LiveMic" class="secondary" type="button">Mute microphone</button><button id="zentroV2LiveCamera" class="secondary" type="button">Turn camera off</button><button id="zentroV2EndLive" class="danger" type="button" style="width:auto">End live</button></div></div>
+          <p id="zentroV2LiveStatus" class="small muted" role="status">Connecting…</p>
+          <div id="zentroV2LiveTracks" class="zentro-v2-track-grid"></div>
+        </div>
+        <p class="small muted">Live rooms and calls use encrypted media transport through LiveKit. The server token function and LiveKit secrets must be configured before broadcasting can connect.</p>
       </section>
 
       <!-- NOTIFICATIONS -->
@@ -1200,8 +1213,31 @@ a {
             <label><input id="privacyPostsVisibility" type="checkbox" style="width:auto;margin-right:8px">Allow my posts to appear in the public feed</label>
             <button class="primary" type="submit">Save Privacy Settings</button>
           </form>
-          <div class="feature-actions"><button type="button" id="requestVerificationBtn">Request Optional Verification</button><button type="button" data-open-page="announcements">Official Announcements</button></div>
-          <p class="small muted">Verification is optional and requires real, manual review. Zentro never creates fake badges.</p>
+          <div class="feature-actions"><button type="button" id="zentroV2OpenVerification" class="primary">Apply for identity verification</button><button type="button" data-open-page="announcements">Official Announcements</button></div>
+          <p class="small muted">Verification is reviewed by the Founder. There is no 1,000-follower minimum. Applicants must be at least 18. Identity documents are stored in a private bucket and are not shown publicly.</p>
+          <form id="zentroV2VerificationForm" class="feature-card" hidden>
+            <h3>Identity verification application</h3>
+            <p class="small muted">Use your real legal details. Upload a clear, valid government-issued identity document. Do not upload passwords, bank cards, or unrelated private files.</p>
+            <label for="zentroV2LegalName">Full legal name</label>
+            <input id="zentroV2LegalName" maxlength="160" autocomplete="name" required>
+            <label for="zentroV2BirthDate">Date of birth</label>
+            <input id="zentroV2BirthDate" type="date" required>
+            <label for="zentroV2IdType">Identity document type</label>
+            <select id="zentroV2IdType" required><option value="">Choose a document</option><option value="national_id">National identity card</option><option value="passport">Passport</option><option value="drivers_license">Driver's licence</option><option value="voters_card">Voter's card</option><option value="other_government_id">Other government-issued ID</option></select>
+            <label for="zentroV2IdFile">Identity document (image or PDF, max 10 MB)</label>
+            <input id="zentroV2IdFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+            <label for="zentroV2SelfieFile">Selfie holding the same ID (recommended, image max 8 MB)</label>
+            <input id="zentroV2SelfieFile" type="file" accept="image/jpeg,image/png,image/webp">
+            <label for="zentroV2ProfileLink">Official website or public profile link (optional)</label>
+            <input id="zentroV2ProfileLink" type="url" maxlength="500" placeholder="https://…">
+            <label for="zentroV2ApplicantNote">Additional information (optional)</label>
+            <textarea id="zentroV2ApplicantNote" maxlength="1500" rows="3" placeholder="Tell the Founder what should be checked."></textarea>
+            <label style="display:flex;gap:9px;align-items:flex-start"><input id="zentroV2AgeConfirm" type="checkbox" required style="width:auto;margin-top:2px">I confirm that I am at least 18 years old and that these details and documents are genuine and belong to me.</label>
+            <p class="small muted">Your ID is visible only to the authorized Founder during review. A verified badge is added only after manual approval. You can submit a new application if the Founder requests clearer documents.</p>
+            <div class="feature-actions"><button class="primary" type="submit">Submit secure verification request</button><button class="secondary" id="zentroV2CancelVerification" type="button">Cancel</button></div>
+            <p id="zentroV2VerificationStatus" class="small muted" role="status" aria-live="polite"></p>
+          </form>
+          <div id="zentroV2MyVerification" class="small muted" aria-live="polite"></div>
         </div>
         <div class="card">
           <h3>Data Saver Mode</h3>
@@ -1267,7 +1303,7 @@ const SUPABASE_ANON_KEY =
 
 // These IDs identify real accounts. The official brand account is deliberately unset
 // until its actual Supabase user ID is confirmed; never award a badge to a guessed account.
-const ZENTRO_FOUNDER_UID = "d6031cfc-1c56-4480-b5e3-443c75a0612a";
+const ZENTRO_FOUNDER_UID = "d6031d1c-1c56-4480-b5e3-443c75a0612a";
 const ZENTRO_OFFICIAL_ACCOUNT_UID = ""; // Set only after the real Zentro Official account is identified.
 let zentroVerifiedIds = new Set();
 function zentroBadgeMarkup(userId, verifiedIds = zentroVerifiedIds) {
@@ -1818,7 +1854,7 @@ async function createPost() {
 
     input.value = "";
     showPageMessage("Your post has been published!", "success");
-    await loadFeed();
+    await loadFeed({force:true});
   } catch (error) {
     console.error("Creating post failed:", error);
     showPageMessage(
@@ -2374,11 +2410,11 @@ async function handleSignup(event) {
   } catch (error) {
     console.error("Signup failed:", error);
 
-    showMessage(
-      "authMessage",
-      error.message || "Registration failed. Please try again.",
-      "error"
-    );
+    const rawMessage = String(error?.message || "");
+    const friendlyMessage = /ZENTRO_EMAIL_ACCOUNT_LIMIT|maximum of two accounts|account limit/i.test(rawMessage)
+      ? "This email address has already been used for the maximum of two Zentro accounts. Please sign in to an existing account or use a different email address."
+      : (error.message || "Registration failed. Please try again.");
+    showMessage("authMessage", friendlyMessage, "error");
   } finally {
     showLoader(false);
   }
@@ -3052,13 +3088,7 @@ async function repairZentroFeed() {
 
 /* END PHOTO POST REPAIR PART 2 */
 startZentro();
-/* ZENTRO FINAL FEED CONNECTION */
-
-setTimeout(function () {
-  repairZentroFeed();
-}, 1500);
-
-/* END ZENTRO FINAL FEED CONNECTION */
+/* ZENTRO V2: feed loading is consolidated and de-duplicated in the final patch. */
 /* =========================================
    END OF ZENTRO APPLICATION LOGIC
 ========================================= */
@@ -4357,23 +4387,14 @@ if(zentroRefreshBtn && !zentroRefreshBtn.dataset.v2Connected) {
   zentroRefreshBtn.dataset.v2Connected="true";
   zentroRefreshBtn.addEventListener("click",async()=>{
     zentroRefreshBtn.disabled=true;
-    try { await loadMyProfile(); await loadFeed(); await loadZentroDiscover(); await loadZentroMatches(); await loadZentroNotifications(); await loadZentroCommunities(); showPageMessage("Zentro data refreshed.","success"); }
+    try { await loadMyProfile(); await loadFeed({force:true}); await loadZentroDiscover(); await loadZentroMatches(); await loadZentroNotifications(); await loadZentroCommunities(); showPageMessage("Zentro data refreshed.","success"); }
     catch(error) { console.error(error); showPageMessage("Some Zentro data could not refresh.","error"); }
     finally { zentroRefreshBtn.disabled=false; }
   });
 }
 
 /* Real-time media is not falsely simulated: requires a video/audio provider or a configured WebRTC signaling/TURN service. */
-const zentroLiveVideoBtn=document.getElementById("liveVideoInfoBtn");
-if(zentroLiveVideoBtn && !zentroLiveVideoBtn.dataset.v2Connected) {
-  zentroLiveVideoBtn.dataset.v2Connected="true";
-  zentroLiveVideoBtn.addEventListener("click",()=>alert("Live video needs a real-time media provider and secure room credentials. It is not enabled yet; no fake live room will be shown."));
-}
-const zentroLiveAudioBtn=document.getElementById("liveAudioInfoBtn");
-if(zentroLiveAudioBtn && !zentroLiveAudioBtn.dataset.v2Connected) {
-  zentroLiveAudioBtn.dataset.v2Connected="true";
-  zentroLiveAudioBtn.addEventListener("click",()=>alert("Live audio needs a real-time audio provider and secure room credentials. It is not enabled yet; no fake audio room will be shown."));
-}
+// Zentro V2 LiveKit room handlers are registered after all legacy scripts.
 
 /* Load pages safely after the app has restored the user's session. */
 setTimeout(() => {
@@ -4748,7 +4769,7 @@ setTimeout(()=>{
 
   // One capture-phase interaction handler prevents old duplicate handlers from double-writing.
   document.addEventListener('click', async function(e) {
-    const retryFeed=e.target.closest('#zentroRetryFeed');if(retryFeed){e.preventDefault();e.stopImmediatePropagation();loadFeed();return;}
+    const retryFeed=e.target.closest('#zentroRetryFeed');if(retryFeed){e.preventDefault();e.stopImmediatePropagation();loadFeed({force:true});return;}
     const retryDiscover=e.target.closest('#zentroRetryDiscover');if(retryDiscover){e.preventDefault();e.stopImmediatePropagation();loadZentroDiscover();return;}
     const retryMessages=e.target.closest('#zentroRetryMessages');if(retryMessages){e.preventDefault();e.stopImmediatePropagation();loadZentroMessageContacts();return;}
     const profile=e.target.closest('[data-z-profile]');if(profile){e.preventDefault();e.stopImmediatePropagation();openMemberProfile(profile.dataset.zProfile);return;}
@@ -4770,7 +4791,7 @@ setTimeout(()=>{
       const text=($z('postText')?.value||'').trim();const file=$z('postImage')?.files?.[0];if(!text&&!file){showPageMessage('Write a caption or choose a photo or video first.','error');return;}
       const btn=form.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent='Publishing…';}
       try{let image_url=null;if(file){if(!(file.type.startsWith('image/')||file.type.startsWith('video/')))throw new Error('Please choose a photo or video file.');const isVideo=file.type.startsWith('video/');if(file.size>(isVideo?50:12)*1024*1024)throw new Error(isVideo?'Choose a video smaller than 50 MB.':'Choose a photo smaller than 12 MB.');const ext=(file.name.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'').slice(0,8)||'jpg';const path=`posts/${currentUser.id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;const {error:uploadErr}=await supabaseClient.storage.from('post-images').upload(path,file,{upsert:false,contentType:file.type});if(uploadErr)throw uploadErr;image_url=supabaseClient.storage.from('post-images').getPublicUrl(path).data.publicUrl;}
-        const media_type=file?(file.type.startsWith('video/')?'video':'image'):'text';const {error}=await supabaseClient.from('posts').insert({user_id:currentUser.id,content:text,image_url,media_type});if(error)throw error;form.reset();await loadFeed();if(typeof zentroLoadVideoFeed==='function')await zentroLoadVideoFeed();showPageMessage('Your post was published.','success');
+        const media_type=file?(file.type.startsWith('video/')?'video':'image'):'text';const {error}=await supabaseClient.from('posts').insert({user_id:currentUser.id,content:text,image_url,media_type});if(error)throw error;form.reset();await loadFeed({force:true});if(typeof zentroLoadVideoFeed==='function')await zentroLoadVideoFeed();showPageMessage('Your post was published.','success');
       }catch(err){console.error('Zentro post publish failed:',err);showPageMessage('Post was not published: '+(err.message==='Failed to fetch'?'Supabase could not be reached. Check internet connection, project status, and storage/database policies.':(err.message||'check connection, storage and permissions.')),'error');}
       finally{if(btn){btn.disabled=false;btn.textContent='Publish Post';}}return;
     }
@@ -4838,7 +4859,7 @@ setTimeout(()=>{
   'use strict';
   const $=id=>document.getElementById(id);
   const esc=v=>typeof escZ==='function'?escZ(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const founderId='d6031cfc-1c56-4480-b5e3-443c75a0612a';
+  const founderId='d6031d1c-1c56-4480-b5e3-443c75a0612a';
   const css=document.createElement('style');css.id='zentro-social-completion-css';css.textContent=`
   .zentro-inbox-list{display:flex;flex-direction:column;gap:4px}.zentro-inbox-row{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;border:0;border-radius:14px;background:transparent;color:inherit;cursor:pointer}.zentro-inbox-row:hover,.zentro-inbox-row:focus{background:var(--panel2)}.zentro-inbox-avatar{width:52px;height:52px;flex:0 0 52px;border-radius:50%;object-fit:cover;background:#dce5ff;color:#1b3c8f;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}.zentro-inbox-details{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}.zentro-inbox-details strong{font-size:1rem}.zentro-inbox-preview{font-size:.88rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zentro-inbox-time{font-size:.75rem;color:var(--muted);align-self:flex-start}.zentro-chat-bubble-row{display:flex;margin:8px 0}.zentro-chat-bubble-row.mine{justify-content:flex-end}.zentro-chat-bubble{max-width:min(78%,520px);padding:10px 13px;border-radius:18px;background:var(--panel2);overflow-wrap:anywhere}.zentro-chat-bubble-row.mine .zentro-chat-bubble{background:#0866ff;color:white;border-bottom-right-radius:5px}.zentro-chat-bubble-row:not(.mine) .zentro-chat-bubble{border-bottom-left-radius:5px}.zentro-chat-time{display:block;font-size:.68rem;opacity:.7;margin-top:4px}.post-video{width:100%;max-height:72vh;object-fit:contain;background:#050505;border-radius:14px;display:block;margin:10px 0}.zentro-video-page{max-width:760px;margin:auto}.zentro-video-page .post-card{margin:0 0 18px}.zentro-community-feed-area{margin:14px 0 22px;padding:14px;border:1px solid var(--border);border-radius:14px}.zentro-notif-optin{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.zentro-notif-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2eaf64;margin-left:5px}.zentro-match-overlay{position:fixed;inset:0;z-index:100000;background:rgba(7,10,25,.94);display:flex;align-items:center;justify-content:center;padding:22px;color:white;text-align:center;animation:zentroMatchFade .25s ease}.zentro-match-card{width:min(520px,100%);padding:30px 22px;border-radius:26px;background:linear-gradient(145deg,#202c63,#6e2b93);box-shadow:0 24px 80px #0008}.zentro-handshake{font-size:76px;line-height:1.2;animation:zentroHandshake .8s ease-in-out infinite alternate}.zentro-match-card h2{font-size:clamp(28px,7vw,42px);margin:14px 0}.zentro-match-card p{font-size:1.05rem}.zentro-match-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:20px}@keyframes zentroHandshake{from{transform:rotate(-8deg) scale(.96)}to{transform:rotate(8deg) scale(1.08)}}@keyframes zentroMatchFade{from{opacity:0}to{opacity:1}}#page-videos .page-title{margin-bottom:8px}#zentroVideosFeed .post-card{padding:14px}`;document.head.appendChild(css);
   // Videos are a distinct vertical feed, while video posts also remain in the ordinary home feed.
@@ -5076,7 +5097,7 @@ if ('serviceWorker' in navigator) {
 <script id="zentro-profile-follow-repair">
 (function(){
  'use strict';
- const FOUNDER='d6031cfc-1c56-4480-b5e3-443c75a0612a';
+ const FOUNDER='d6031d1c-1c56-4480-b5e3-443c75a0612a';
  const $=id=>document.getElementById(id);
  const client=()=>typeof supabaseClient!=='undefined'?supabaseClient:window.supabaseClient;
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5674,6 +5695,144 @@ window.zentroRegisterPushAutomatically=registerPush;
 for(const name of ['loadZentroDiscover','loadZentroMatches','loadZentroNotifications','loadZentroCommunities']){try{const original=window[name]||(typeof globalThis[name]==='function'?globalThis[name]:null);if(typeof original!=='function'||original.__zentroCoalesced)continue;let pending=null,lastAt=0;const wrapped=function(...args){const now=Date.now();if(pending)return pending;if(now-lastAt<1800)return Promise.resolve();lastAt=now;pending=Promise.resolve(original.apply(this,args)).finally(()=>{pending=null;});return pending;};wrapped.__zentroCoalesced=true;window[name]=wrapped;globalThis[name]=wrapped;}catch(err){console.warn('Could not coalesce '+name,err);}}
 // Re-check after session restore/sign-in and when returning from phone settings.
 const run=()=>setTimeout(registerPush,900);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run();window.addEventListener('focus',run);try{const sb=window.supabaseClient||(typeof supabaseClient!=='undefined'?supabaseClient:null);sb?.auth?.onAuthStateChange((ev,s)=>{if(s?.user)run();});}catch(_){}
+})();
+</script>
+
+
+<script id="zentro-v2-security-verification-layer">
+(function(){
+  'use strict';
+  const BUCKET='zentro-verification-private';
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const client=()=>window.supabaseClient||(typeof supabaseClient!=='undefined'?supabaseClient:null);
+  const user=()=>window.currentUser||(typeof currentUser!=='undefined'?currentUser:null);
+  const message=(text,kind='info')=>{if(typeof window.showPageMessage==='function')window.showPageMessage(text,kind);else{const el=$('zentroV2VerificationStatus');if(el)el.textContent=text;}};
+  const ageAtLeast18=value=>{if(!value)return false;const d=new Date(value+'T00:00:00');if(Number.isNaN(d.getTime()))return false;const today=new Date();let age=today.getFullYear()-d.getFullYear();const beforeBirthday=today.getMonth()<d.getMonth()||(today.getMonth()===d.getMonth()&&today.getDate()<d.getDate());if(beforeBirthday)age--;return age>=18&&d<=today;};
+  const fileExtension=file=>file?.type==='application/pdf'?'pdf':file?.type==='image/png'?'png':file?.type==='image/webp'?'webp':'jpg';
+  let viewerScale=1;
+  function ensureViewer(){if($('zentroV2EvidenceViewer'))return;const v=document.createElement('div');v.id='zentroV2EvidenceViewer';v.setAttribute('role','dialog');v.setAttribute('aria-modal','true');v.setAttribute('aria-label','Identity evidence viewer');v.innerHTML='<div class="zv2-viewer-controls"><button type="button" class="secondary" data-zv2-zoom="out" aria-label="Zoom out">−</button><button type="button" class="secondary" data-zv2-zoom="reset">100%</button><button type="button" class="secondary" data-zv2-zoom="in" aria-label="Zoom in">＋</button><button type="button" class="secondary" data-zv2-close>Close ✕</button></div><img alt="Private identity evidence preview">';document.body.appendChild(v);v.addEventListener('click',e=>{if(e.target===v||e.target.closest('[data-zv2-close]'))v.classList.remove('open');const b=e.target.closest('[data-zv2-zoom]');if(!b)return;if(b.dataset.zv2Zoom==='in')viewerScale=Math.min(4,viewerScale+.25);if(b.dataset.zv2Zoom==='out')viewerScale=Math.max(.5,viewerScale-.25);if(b.dataset.zv2Zoom==='reset')viewerScale=1;const img=v.querySelector('img');img.style.transform='scale('+viewerScale+')';const reset=v.querySelector('[data-zv2-zoom="reset"]');if(reset)reset.textContent=Math.round(viewerScale*100)+'%';});}
+  function openEvidence(url){ensureViewer();const v=$('zentroV2EvidenceViewer');const img=v.querySelector('img');img.src=url;img.style.transform='scale(1)';viewerScale=1;v.querySelector('[data-zv2-zoom="reset"]').textContent='100%';v.classList.add('open');}
+  async function submitVerification(e){e.preventDefault();const form=e.currentTarget,btn=form.querySelector('button[type="submit"]'),status=$('zentroV2VerificationStatus');const sb=client(),u=user();if(!sb||!u?.id){if(status)status.textContent='Please sign in before applying.';return;}const fullName=$('zentroV2LegalName').value.trim(),dob=$('zentroV2BirthDate').value,idType=$('zentroV2IdType').value,idFile=$('zentroV2IdFile').files?.[0],selfie=$('zentroV2SelfieFile').files?.[0],profileLink=$('zentroV2ProfileLink').value.trim(),note=$('zentroV2ApplicantNote').value.trim();if(!fullName||!ageAtLeast18(dob)||!idType||!idFile||!$('zentroV2AgeConfirm').checked){if(status)status.textContent='Enter your legal name, confirm you are 18 or older, choose an ID type and upload your identity document.';return;}if(!/^image\/(jpeg|png|webp)$|^application\/pdf$/.test(idFile.type)||idFile.size>10*1024*1024){if(status)status.textContent='The ID must be a JPG, PNG, WebP or PDF smaller than 10 MB.';return;}if(selfie&&(!/^image\/(jpeg|png|webp)$/.test(selfie.type)||selfie.size>8*1024*1024)){if(status)status.textContent='The selfie must be a JPG, PNG or WebP image smaller than 8 MB.';return;}if(profileLink){try{const p=new URL(profileLink);if(!['http:','https:'].includes(p.protocol))throw 0;}catch(_){if(status)status.textContent='Enter a valid https:// or http:// profile link.';return;}}
+    let pendingRows;try{const pendingResult=await sb.from('zentro_v2_verification_requests').select('id').eq('user_id',u.id).eq('status','pending').limit(1);if(pendingResult.error)throw pendingResult.error;pendingRows=pendingResult.data;}catch(checkError){if(status)status.textContent=checkError.message||'Could not check your previous requests. Try again.';return;}if(pendingRows?.length){if(status)status.textContent='You already have a request awaiting Founder review. Wait for a decision or a request for clearer documents.';return;}btn.disabled=true;btn.textContent='Uploading securely…';if(status)status.textContent='Uploading your private evidence. Please keep Zentro open.';let idPath=null,selfiePath=null;const requestId=crypto.randomUUID();
+    try{const base=u.id+'/'+requestId+'/';idPath=base+'identity-'+Date.now()+'.'+fileExtension(idFile);const {error:upErr}=await sb.storage.from(BUCKET).upload(idPath,idFile,{upsert:false,contentType:idFile.type,cacheControl:'0'});if(upErr)throw upErr;if(selfie){selfiePath=base+'selfie-'+Date.now()+'.'+fileExtension(selfie);const {error:selfieErr}=await sb.storage.from(BUCKET).upload(selfiePath,selfie,{upsert:false,contentType:selfie.type,cacheControl:'0'});if(selfieErr)throw selfieErr;}
+      const payload={id:requestId,user_id:u.id,legal_name:fullName,date_of_birth:dob,id_type:idType,id_document_path:idPath,selfie_path:selfiePath,profile_link:profileLink||null,applicant_note:note||null,status:'pending',submitted_at:new Date().toISOString()};
+      const {error:insertErr}=await sb.from('zentro_v2_verification_requests').insert(payload);if(insertErr)throw insertErr;form.reset();form.hidden=true;const open=$('zentroV2OpenVerification');if(open)open.textContent='Submit another verification request';if(status)status.textContent='Your secure request has been submitted for Founder review. No badge is added until approval.';await loadMyRequests();message('Your identity verification request was submitted securely.','success');
+    }catch(err){console.error('Zentro V2 verification submit:',err);if(idPath)await sb.storage.from(BUCKET).remove([idPath]).catch(()=>{});if(selfiePath)await sb.storage.from(BUCKET).remove([selfiePath]).catch(()=>{});if(status)status.textContent=err.message||'Could not submit the request. Apply the Zentro V2 Supabase migration and try again.';}
+    finally{btn.disabled=false;btn.textContent='Submit secure verification request';}
+  }
+  async function loadMyRequests(){const box=$('zentroV2MyVerification'),sb=client(),u=user();if(!box||!sb||!u?.id)return;try{const {data,error}=await sb.from('zentro_v2_verification_requests').select('id,status,submitted_at,reviewed_at,reviewer_notes').eq('user_id',u.id).order('submitted_at',{ascending:false}).limit(5);if(error)throw error;box.innerHTML=(data||[]).map(r=>'<div class="feature-card"><strong>Verification: '+esc(r.status.replaceAll('_',' '))+'</strong><br><small>'+esc(new Date(r.submitted_at).toLocaleString())+'</small>'+(r.reviewer_notes?'<p>'+esc(r.reviewer_notes)+'</p>':'')+'</div>').join('')||'You have not submitted an identity verification request yet.';}catch(e){box.textContent='Verification history will appear after the V2 database upgrade is applied.';}}
+  let queueOffset=0,queueTotal=0;
+  async function loadAdminQueue(append=false){
+    const box=$('zentroVerificationQueue'),sbc=client(),u=user();
+    if(!box||!sbc||!u?.id)return;
+    if(!append)queueOffset=0;
+    box.querySelector('#zentroV2LoadOlderRequests')?.remove();
+    if(!append)box.textContent='Checking Founder permissions…';
+    try{
+      const {data:payload,error}=await sbc.rpc('zentro_v2_verification_queue',{p_limit:100,p_offset:queueOffset});
+      if(error)throw error;
+      const rows=payload?.items||[];queueTotal=Number(payload?.total_count||0);
+      if(!append)box.replaceChildren();
+      if(!rows.length&&!append){box.textContent='No identity verification requests have been submitted.';return;}
+      for(const r of rows){
+        const followers=Number(r.follower_count||0),display=r.display_name||r.username||'Zentro member';
+        const card=document.createElement('article');card.className='zv2-review-card';
+        const head=document.createElement('div');
+        head.innerHTML='<strong>'+esc(display)+'</strong> · <small>'+esc(r.user_id)+'</small><p class="small muted">Submitted '+esc(new Date(r.submitted_at).toLocaleString())+' · '+followers.toLocaleString()+' followers</p><p class="small">'+(followers<1000?'<strong>Below 1,000 followers:</strong> eligible for manual Founder review; no automatic follower threshold.':'1,000+ followers; manual Founder review still required.')+'</p><p class="small">Applicant: '+esc(r.legal_name)+' · DOB: '+esc(r.date_of_birth)+' · ID type: '+esc(r.id_type.replaceAll('_',' '))+' · Status: <strong>'+esc(r.status.replaceAll('_',' '))+'</strong></p>'+(r.profile_link?'<p><a href="'+esc(r.profile_link)+'" target="_blank" rel="noopener noreferrer">Open public profile/evidence link</a></p>':'')+(r.applicant_note?'<p>'+esc(r.applicant_note)+'</p>':'');
+        card.appendChild(head);const profileButton=document.createElement('button');profileButton.type='button';profileButton.className='secondary';profileButton.textContent='Open member profile';profileButton.addEventListener('click',()=>{if(typeof window.zentroOpenMemberProfile==='function')window.zentroOpenMemberProfile(r.user_id);else message('Member profile view is not available on this screen.','info');});card.appendChild(profileButton);
+        if(r.reviewer_notes){const note=document.createElement('p');note.className='small muted';note.textContent='Founder review note: '+r.reviewer_notes;card.appendChild(note);}
+        if(r.id_document_path||r.selfie_path){
+          const evidence=document.createElement('div');evidence.className='zv2-review-grid';
+          const view=document.createElement('button');view.type='button';view.className='secondary';view.textContent='View private ID evidence';
+          view.addEventListener('click',async()=>{view.disabled=true;view.textContent='Opening secure evidence…';try{
+            if(r.id_document_path){const {data,error}=await sbc.storage.from(BUCKET).createSignedUrl(r.id_document_path,300);if(error)throw error;const ext=(r.id_document_path.split('.').pop()||'').toLowerCase();if(['jpg','jpeg','png','webp'].includes(ext)){const img=document.createElement('img');img.className='zv2-evidence';img.src=data.signedUrl;img.alt='Applicant identity document — click to zoom';img.loading='lazy';img.addEventListener('click',()=>openEvidence(data.signedUrl));evidence.appendChild(img);}else{const a=document.createElement('a');a.className='zv2-evidence-link';a.href=data.signedUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open private identity document (PDF)';evidence.appendChild(a);}}
+            if(r.selfie_path){const {data,error}=await sbc.storage.from(BUCKET).createSignedUrl(r.selfie_path,300);if(error)throw error;const img=document.createElement('img');img.className='zv2-evidence';img.src=data.signedUrl;img.alt='Applicant selfie — click to zoom';img.loading='lazy';img.addEventListener('click',()=>openEvidence(data.signedUrl));evidence.appendChild(img);}
+            card.insertBefore(evidence,actions);
+          }catch(err){message(err.message||'Private evidence could not be opened.','error');}finally{view.disabled=false;view.textContent='Refresh private evidence link';}});
+          card.appendChild(view);
+          var actions=document.createElement('div');actions.className='feature-actions';
+          if(['pending','needs_resubmission'].includes(r.status)){
+            [['approved','Approve & verify'],['needs_resubmission','Request clearer documents'],['rejected','Reject request']].forEach(([decision,label])=>{const b=document.createElement('button');b.type='button';b.className=decision==='approved'?'primary':'secondary';b.textContent=label;b.dataset.v2Review=r.id;b.dataset.v2Decision=decision;b.addEventListener('click',()=>reviewRequest(b));actions.appendChild(b);});
+          }
+          if(r.status==='approved'){const revoke=document.createElement('button');revoke.type='button';revoke.className='danger';revoke.textContent='Revoke badge';revoke.dataset.v2Review=r.id;revoke.dataset.v2Decision='revoked';revoke.addEventListener('click',()=>reviewRequest(revoke));actions.appendChild(revoke);}
+          const purge=document.createElement('button');purge.type='button';purge.className='secondary';purge.textContent='Permanently delete ID evidence';purge.disabled=!r.id_document_path&&!r.selfie_path;purge.addEventListener('click',async()=>{if(!confirm('Permanently delete this applicant’s uploaded identity document and selfie? The review decision will remain.'))return;purge.disabled=true;try{const {error}=await sbc.rpc('zentro_v2_purge_verification_evidence',{p_request_id:r.id});if(error)throw error;message('Private identity evidence deleted. Review history retained.','success');await loadAdminQueue();}catch(err){message(err.message||'Could not delete evidence.','error');purge.disabled=false;}});actions.appendChild(purge);
+          card.appendChild(actions);
+        } else if(['pending','needs_resubmission'].includes(r.status)) {
+          const actions=document.createElement('div');actions.className='feature-actions';[['approved','Approve & verify'],['needs_resubmission','Request clearer documents'],['rejected','Reject request']].forEach(([decision,label])=>{const b=document.createElement('button');b.type='button';b.className=decision==='approved'?'primary':'secondary';b.textContent=label;b.dataset.v2Review=r.id;b.dataset.v2Decision=decision;b.addEventListener('click',()=>reviewRequest(b));actions.appendChild(b);});card.appendChild(actions);
+        } else if(r.status==='approved') {
+          const actions=document.createElement('div');actions.className='feature-actions';const revoke=document.createElement('button');revoke.type='button';revoke.className='danger';revoke.textContent='Revoke badge';revoke.dataset.v2Review=r.id;revoke.dataset.v2Decision='revoked';revoke.addEventListener('click',()=>reviewRequest(revoke));actions.appendChild(revoke);card.appendChild(actions);
+        }
+        box.appendChild(card);
+      }
+      queueOffset+=rows.length;
+      if(queueOffset<queueTotal){const more=document.createElement('button');more.id='zentroV2LoadOlderRequests';more.type='button';more.className='secondary';more.textContent='Load older verification requests ('+(queueTotal-queueOffset)+' remaining)';more.addEventListener('click',()=>loadAdminQueue(true));box.appendChild(more);}
+    }catch(e){box.textContent='Verification queue is restricted to the Founder. If this is your Founder account, apply the V2 Supabase migration and confirm the Founder user ID.';console.warn('Zentro V2 verification queue:',e);}
+  }
+  async function reviewRequest(button){const sb=client(),u=user(),id=button.dataset.v2Review,decision=button.dataset.v2Decision;if(!sb||!u?.id)return;let notes='';if(decision==='needs_resubmission'||decision==='rejected'){notes=window.prompt(decision==='needs_resubmission'?'Tell the applicant exactly what needs to be clearer or corrected:':'Optional reason for rejecting this request:','');if(notes===null)return;if(decision==='needs_resubmission'&&!notes.trim()){message('Please explain what document or detail the applicant must correct.','error');return;}}button.disabled=true;try{const {error}=await sb.rpc('zentro_v2_review_verification',{p_request_id:id,p_decision:decision,p_reviewer_notes:notes||null});if(error)throw error;message(decision==='approved'?'Identity reviewed and verified. The badge is now active.':decision==='needs_resubmission'?'Applicant has been asked to submit clearer evidence.':decision==='revoked'?'The verified badge has been revoked.':'Verification request rejected.','success');await loadAdminQueue();if(typeof zentroLoadVerifiedIds==='function')await zentroLoadVerifiedIds();if(typeof loadFeed==='function')await loadFeed({force:true});}catch(e){message(e.message||'The review could not be saved. Check Founder permission and SQL migration.','error');button.disabled=false;}}
+  const open=$('zentroV2OpenVerification'),form=$('zentroV2VerificationForm');open?.addEventListener('click',()=>{if(form)form.hidden=!form.hidden;});$('zentroV2CancelVerification')?.addEventListener('click',()=>{if(form)form.hidden=true;});form?.addEventListener('submit',submitVerification);
+  // Founder queue replaces the old request-ID-only approval list with private, zoomable evidence review.
+  if(typeof zentroLoadAdminQueues==='function'){zentroLoadAdminQueues=async function(){const reports=$('zentroReportQueue'),sbc=client();await loadAdminQueue();if(!reports||!sbc)return;try{const {data,error}=await sbc.from('zentro_reports').select('id,reported_user_id,reason,details,status,created_at').in('status',['pending','reviewing']).order('created_at',{ascending:true}).limit(100);if(error)throw error;reports.innerHTML=(data||[]).map(r=>'<div class=\"feature-card\"><strong>'+esc(r.reason)+'</strong><p>'+esc(r.details||'')+'</p><small>Reported member: '+esc(r.reported_user_id||'content/unknown')+' · '+esc(new Date(r.created_at).toLocaleString())+'</small><div class=\"feature-actions\"><button data-report-status=\"'+esc(r.id)+'\" data-status=\"reviewing\">Mark reviewing</button><button data-report-status=\"'+esc(r.id)+'\" data-status=\"resolved\">Resolve</button><button data-report-status=\"'+esc(r.id)+'\" data-status=\"dismissed\">Dismiss</button></div></div>').join('')||'No pending reports.';}catch(e){reports.textContent='Report queue is restricted to authorized administrators.';}};}
+  if(typeof zentroLoadFounderDashboard==='function'){zentroLoadFounderDashboard=async function(){const sb=client(),u=user(),nav=$('founderNavBtn'),stats=$('zentroFounderStats'),page=$('page-founder');if(!sb||!u?.id)return;try{const {data,error}=await sb.rpc('zentro_v2_founder_dashboard');if(error)throw error;if(nav)nav.hidden=false;if(page)page.classList.remove('hidden');if(stats){const d=data||{};const entries=[['Registered members',d.registered_members],['New members (30 days)',d.new_members_30d],['Active members (30 days)',d.active_members_30d],['Posts',d.posts_count],['Comments',d.comments_count],['Pending reports',d.pending_reports]];stats.innerHTML=entries.map(([label,value])=>'<div class=\"feature-card\"><small>'+esc(label)+'</small><h2>'+Number(value||0).toLocaleString()+'</h2></div>').join('');}await zentroLoadAdminQueues();}catch(e){if(nav)nav.hidden=true;if(page)page.classList.add('hidden');if(stats)stats.textContent='Founder dashboard is private. Apply the V2 SQL migration and confirm the Founder account ID.';console.warn('Zentro V2 founder dashboard:',e);}};}
+  // A shared feed promise prevents overlapping startup, timer, legacy repair and navigation requests.
+  if(typeof loadFeed==='function'&&!window.__zentroV2FeedDeduper){window.__zentroV2FeedDeduper=true;const original=loadFeed;let pending=null,lastSuccess=0;loadFeed=async function(options){const force=!!(options&&options.force);if(pending)return pending;if(!force&&Date.now()-lastSuccess<1800)return;pending=(async()=>{try{const value=await original.apply(this,arguments);lastSuccess=Date.now();return value;}finally{pending=null;}})();return pending;};if(typeof repairZentroFeed==='function')repairZentroFeed=()=>loadFeed({force:true});}
+  // Replace the old ten-second chat polling loop with targeted Supabase Realtime events.
+  let zentroV2ChatChannel=null,zentroV2ChatPair='';
+  if(window.zentroChatRefreshTimer){clearInterval(window.zentroChatRefreshTimer);window.zentroChatRefreshTimer=null;}
+  async function subscribeActiveChat(){const sbc=client(),u=user(),other=window.zentroActiveChatUserId||(typeof zentroActiveChatUserId!=='undefined'?zentroActiveChatUserId:null);if(!sbc||!u?.id||!other)return;const pair=[u.id,other].sort().join(':');if(pair===zentroV2ChatPair&&zentroV2ChatChannel)return;if(zentroV2ChatChannel){try{await sbc.removeChannel(zentroV2ChatChannel);}catch(_){}}zentroV2ChatPair=pair;zentroV2ChatChannel=sbc.channel('zentro-v2-dm-'+pair).on('postgres_changes',{event:'INSERT',schema:'public',table:'direct_messages',filter:'receiver_id=eq.'+u.id},payload=>{if(payload.new?.sender_id===other)loadZentroChatMessages();}).on('postgres_changes',{event:'INSERT',schema:'public',table:'direct_messages',filter:'sender_id=eq.'+u.id},payload=>{if(payload.new?.receiver_id===other)loadZentroChatMessages();}).subscribe();}
+  if(typeof openZentroConversation==='function'&&!window.__zentroV2OpenChatWrapped){window.__zentroV2OpenChatWrapped=true;const openOriginal=openZentroConversation;openZentroConversation=function(id,name){const result=openOriginal.apply(this,arguments);setTimeout(subscribeActiveChat,0);return result;};window.openZentroConversation=openZentroConversation;}
+  $('zentroChatBack')?.addEventListener('click',async()=>{const sbc=client();if(zentroV2ChatChannel&&sbc){await sbc.removeChannel(zentroV2ChatChannel);zentroV2ChatChannel=null;zentroV2ChatPair='';}});
+  // Load applicant history after sign-in; the form itself stays closed until the user asks for it.
+  try{if(typeof currentUser!=='undefined'&&currentUser?.id){loadMyRequests();}}catch(_){}
+  const authClient=client();if(authClient?.auth?.onAuthStateChange){authClient.auth.onAuthStateChange((event,session)=>{if(session?.user){setTimeout(loadMyRequests,0);}});}
+  window.zentroV2LoadVerificationQueue=loadAdminQueue;
+})();
+</script>
+
+
+<style id="zentro-v2-live-styles">
+.zentro-v2-track-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+.zentro-v2-track-grid video{width:100%;max-height:62dvh;object-fit:contain;background:#05070c;border-radius:14px}
+.zentro-v2-track-grid audio{width:100%}.zentro-v2-track-tile{min-width:0;padding:8px;border:1px solid var(--border);border-radius:14px;background:var(--panel2)}
+#zentroV2CallOverlay{position:fixed;inset:0;z-index:2147483500;background:rgba(4,7,15,.96);display:none;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+#zentroV2CallOverlay.open{display:block}#zentroV2CallOverlay .zv2-call-inner{max-width:900px;margin:0 auto}
+#zentroV2CallOverlay .zv2-call-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#zentroV2CallOverlay button{width:auto}
+#zentroV2Incoming{position:fixed;inset:0;z-index:2147483550;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:18px}
+#zentroV2Incoming.open{display:flex}#zentroV2Incoming .card{width:min(440px,100%)}
+</style>
+<script id="zentro-v2-livekit-and-calls">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const sb=()=>window.supabaseClient||(typeof supabaseClient!=='undefined'?supabaseClient:null);
+ const me=()=>window.currentUser||(typeof currentUser!=='undefined'?currentUser:null);
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let mediaRoom=null,liveRoomId=null,callId=null,callSubscription=null,incomingCall=null,activeMode='video';
+ const sdk=()=>window.LivekitClient||window.LiveKitClient||null;
+ function notice(t,kind='info'){if(typeof window.showPageMessage==='function')window.showPageMessage(t,kind);else console.info(t);}
+ function ensureCallUI(){if(!$('zentroV2CallOverlay')){const o=document.createElement('div');o.id='zentroV2CallOverlay';o.innerHTML='<div class="zv2-call-inner"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 id="zentroV2CallTitle">Zentro call</h2><p id="zentroV2CallStatus" class="muted" role="status">Connecting…</p></div><div class="zv2-call-actions"><button id="zentroV2CallMic" class="secondary" type="button">Mute microphone</button><button id="zentroV2CallCamera" class="secondary" type="button">Turn camera off</button><button id="zentroV2EndCall" class="danger" type="button">End call</button></div></div><div id="zentroV2CallTracks" class="zentro-v2-track-grid"></div></div>';document.body.appendChild(o);$('zentroV2EndCall').addEventListener('click',endCall);$('zentroV2CallMic').addEventListener('click',e=>toggleLocalTrack('audio',e.currentTarget));$('zentroV2CallCamera').addEventListener('click',e=>toggleLocalTrack('video',e.currentTarget));}if(!$('zentroV2Incoming')){const i=document.createElement('div');i.id='zentroV2Incoming';i.innerHTML='<div class="card"><h2>Incoming Zentro call</h2><p id="zentroV2IncomingText">Someone is calling…</p><div class="feature-actions"><button id="zentroV2AcceptCall" class="primary" type="button">Accept</button><button id="zentroV2RejectCall" class="danger" type="button">Decline</button></div></div>';document.body.appendChild(i);$('zentroV2AcceptCall').addEventListener('click',acceptCall);$('zentroV2RejectCall').addEventListener('click',rejectCall);}}
+ function attachTrack(track,participant,container){const tile=document.createElement('div');tile.className='zentro-v2-track-tile';const media=track.attach();media.autoplay=true;media.playsInline=true;if(media.tagName==='VIDEO')media.style.width='100%';tile.appendChild(media);const label=document.createElement('small');label.className='muted';label.textContent=participant?.name||'Zentro member';tile.appendChild(label);container.appendChild(tile);}
+ async function connectRoom(kind,id,mode,isHost){const sbc=sb(),u=me(),client=sdk();if(!sbc||!u?.id)throw new Error('Please sign in first.');if(!client?.Room||!client?.createLocalTracks)throw new Error('The LiveKit browser library did not load. Check your internet connection and try again.');const target=$(kind==='call'?'zentroV2CallTracks':'zentroV2LiveTracks');if(!target)throw new Error('Media display is unavailable.');target.replaceChildren();const {data,error}=await sbc.functions.invoke('zentro-livekit-token',{body:kind==='live'?{kind:'live',room_id:id}:{kind:'call',call_id:id}});if(error)throw new Error(error.message||'Secure media token could not be created.');if(!data?.token||!data?.server_url)throw new Error(data?.error||'Live media service is not configured.');const room=new client.Room({adaptiveStream:true,dynacast:true});mediaRoom=room;room.on(client.RoomEvent.TrackSubscribed,(track,pub,participant)=>attachTrack(track,participant,target));room.on(client.RoomEvent.TrackUnsubscribed,(track)=>{track.detach().forEach(el=>el.remove());});room.on(client.RoomEvent.ParticipantDisconnected,participant=>{target.querySelectorAll('.zentro-v2-track-tile').forEach(tile=>{if(tile.querySelector('small')?.textContent===(participant.name||'Zentro member'))tile.remove();});});room.on(client.RoomEvent.Disconnected,()=>{if(kind==='call'&&$('zentroV2CallStatus'))$('zentroV2CallStatus').textContent='Call disconnected.';});try{await room.connect(data.server_url,data.token);room.remoteParticipants.forEach(participant=>participant.trackPublications.forEach(pub=>{if(pub.track)attachTrack(pub.track,participant,target);}));if(data.can_publish){const tracks=await client.createLocalTracks({audio:true,video:mode==='video'});for(const track of tracks){await room.localParticipant.publishTrack(track);attachTrack(track,room.localParticipant,target);}}return room;}catch(err){try{room.disconnect();}catch(_){}if(mediaRoom===room)mediaRoom=null;target.replaceChildren();throw err;}}
+ async function loadLiveRooms(){const box=$('zentroV2LiveRooms'),sbc=sb(),u=me();if(!box||!sbc||!u?.id)return;box.textContent='Loading live rooms…';try{const {data,error}=await sbc.from('zentro_live_rooms').select('id,title,mode,host_user_id,created_at').eq('status','live').order('created_at',{ascending:false}).limit(50);if(error)throw error;if(!data?.length){box.textContent='No one is live right now. Start the first room.';return;}box.replaceChildren();data.forEach(r=>{const card=document.createElement('article');card.className='feature-card';const h=document.createElement('strong');h.textContent=(r.mode==='video'?'🎥 ':'🎙️ ')+r.title;const meta=document.createElement('p');meta.className='small muted';meta.textContent=(r.host_user_id===u.id?'Your room':'Live now')+' · '+r.mode;const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=r.host_user_id===u.id?'Rejoin your room':'Join live room';b.addEventListener('click',()=>joinLive(r));card.append(h,meta,b);box.appendChild(card);});}catch(e){box.textContent='Live rooms are unavailable. Apply the Zentro V2 database migration and configure the LiveKit token function. '+(e.message||'');}}
+ async function startLive(e){e.preventDefault();const sbc=sb(),u=me(),title=$('zentroV2LiveTitle').value.trim(),mode=$('zentroV2LiveMode').value,btn=e.currentTarget.querySelector('button[type=submit]');if(!sbc||!u?.id)return notice('Please sign in first.','error');if(title.length<2)return notice('Give your live room a title.','error');btn.disabled=true;try{const id=crypto.randomUUID(),roomName='zentro-live-'+id;const {data,error}=await sbc.from('zentro_live_rooms').insert({id,room_name:roomName,title,mode,host_user_id:u.id,status:'live'}).select().single();if(error)throw error;liveRoomId=data.id;activeMode=mode;$('zentroV2LiveStage').hidden=false;$('zentroV2EndLive').hidden=false;$('zentroV2EndLive').textContent='End live';$('zentroV2LiveStageTitle').textContent=title;$('zentroV2LiveStatus').textContent='Connecting to the live room…';await connectRoom('live',data.id,mode,true);$('zentroV2LiveStatus').textContent='You are live. Keep this page open while broadcasting.';await loadLiveRooms();}catch(err){console.error('Zentro live start:',err);notice(err.message||'Could not start live. Configure the LiveKit server first.','error');if(liveRoomId){await sbc.from('zentro_live_rooms').update({status:'ended',ended_at:new Date().toISOString()}).eq('id',liveRoomId);liveRoomId=null;}if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}}finally{btn.disabled=false;}}
+ async function joinLive(room){const stage=$('zentroV2LiveStage'),u=me();const isHost=room.host_user_id===u?.id;liveRoomId=isHost?room.id:null;stage.hidden=false;$('zentroV2EndLive').hidden=false;$('zentroV2EndLive').textContent=isHost?'End live':'Leave live';$('zentroV2LiveStageTitle').textContent=room.title;$('zentroV2LiveStatus').textContent='Joining live room…';try{await connectRoom('live',room.id,room.mode,false);$('zentroV2LiveStatus').textContent='You are watching live.';}catch(e){if(mediaRoom){try{mediaRoom.disconnect();}catch(_){}mediaRoom=null;}liveRoomId=null;stage.hidden=true;$('zentroV2LiveStatus').textContent=e.message||'Could not join this room.';notice(e.message||'Could not join live room.','error');}}
+ async function endLive(){const sbc=sb();if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}if(liveRoomId&&sbc){await sbc.from('zentro_live_rooms').update({status:'ended',ended_at:new Date().toISOString()}).eq('id',liveRoomId);liveRoomId=null;}$('zentroV2LiveStage').hidden=true;$('zentroV2EndLive').hidden=false;$('zentroV2EndLive').textContent='End live';await loadLiveRooms();}
+ function showCallPanel(title,status){ensureCallUI();$('zentroV2CallTitle').textContent=title;$('zentroV2CallStatus').textContent=status;$('zentroV2CallOverlay').classList.add('open');}
+ async function startCall(mode){const sbc=sb(),u=me(),other=window.zentroActiveChatUserId||(typeof zentroActiveChatUserId!=='undefined'?zentroActiveChatUserId:null);if(!sbc||!u?.id)return notice('Please sign in before calling.','error');if(!other||other===u.id)return notice('Open another member’s conversation before starting a call.','error');try{const id=crypto.randomUUID();const {data,error}=await sbc.from('zentro_call_sessions').insert({id,room_name:'zentro-call-'+id,caller_id:u.id,callee_id:other,media_mode:mode,status:'ringing'}).select().single();if(error)throw error;callId=data.id;activeMode=mode;showCallPanel(mode==='video'?'Video call':'Audio call','Calling… waiting for the other member.');await connectRoom('call',callId,mode,true);notice('Calling member…','success');}catch(e){console.error('Zentro call start:',e);if(callId)await sbc.rpc('zentro_v2_end_call',{p_call_id:callId}).catch(()=>{});callId=null;if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}$('zentroV2CallOverlay')?.classList.remove('open');notice(e.message||'Call could not start. Configure LiveKit and apply the V2 SQL migration.','error');}}
+ function showIncoming(row){if(incomingCall||callId)return;incomingCall=row;ensureCallUI();$('zentroV2IncomingText').textContent=(row.media_mode==='video'?'Video':'Audio')+' call from a Zentro member. Accept?';$('zentroV2Incoming').classList.add('open');}
+ async function acceptCall(){if(!incomingCall)return;const sbc=sb(),row=incomingCall;try{const {error}=await sbc.rpc('zentro_v2_respond_call',{p_call_id:row.id,p_decision:'accepted'});if(error)throw error;callId=row.id;activeMode=row.media_mode;incomingCall=null;$('zentroV2Incoming').classList.remove('open');showCallPanel(row.media_mode==='video'?'Video call':'Audio call','Connecting…');await connectRoom('call',row.id,row.media_mode,true);$('zentroV2CallStatus').textContent='Connected.';}catch(e){if(mediaRoom){try{mediaRoom.disconnect();}catch(_){}mediaRoom=null;}try{await sbc.rpc('zentro_v2_respond_call',{p_call_id:row.id,p_decision:'rejected'});}catch(_){}callId=null;notice(e.message||'Could not accept this call.','error');incomingCall=null;$('zentroV2Incoming').classList.remove('open');}}
+ async function rejectCall(){if(!incomingCall)return;const sbc=sb(),row=incomingCall;try{await sbc.rpc('zentro_v2_respond_call',{p_call_id:row.id,p_decision:'rejected'});}catch(e){console.warn(e);}incomingCall=null;$('zentroV2Incoming').classList.remove('open');}
+ async function toggleLocalTrack(kind,button){if(!mediaRoom?.localParticipant){notice('You are not publishing media in this room.','info');return;}const pubs=[...mediaRoom.localParticipant.trackPublications.values()];const pub=pubs.find(p=>p.track?.kind===kind);if(!pub?.track){notice(kind==='audio'?'Microphone track is unavailable.':'Camera track is unavailable.','info');return;}try{if(pub.track.isMuted){await pub.track.unmute();if(button)button.textContent=kind==='audio'?'Mute microphone':'Turn camera off';}else{await pub.track.mute();if(button)button.textContent=kind==='audio'?'Unmute microphone':'Turn camera on';}}catch(e){notice(e.message||'Could not change media setting.','error');}}
+ async function endCall(){const sbc=sb(),id=callId;if(id&&sbc){try{await sbc.rpc('zentro_v2_end_call',{p_call_id:id});}catch(e){console.warn('End call status update:',e);}}if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}callId=null;$('zentroV2CallOverlay')?.classList.remove('open');}
+ async function onCallChange(row){if(!row)return;const u=me();if(!u?.id)return;if(row.callee_id===u.id&&row.status==='ringing')showIncoming(row);if(row.caller_id===u.id&&row.status==='accepted'&&callId===row.id){if($('zentroV2CallStatus'))$('zentroV2CallStatus').textContent='The other member accepted. Connected.';}if((row.status==='rejected'||row.status==='ended')&&callId===row.id){if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}callId=null;$('zentroV2CallOverlay')?.classList.remove('open');notice(row.status==='rejected'?'The call was declined.':'The call has ended.','info');}}
+ async function subscribeCalls(){const sbc=sb(),u=me();if(!sbc||!u?.id)return;if(callSubscription){try{await sbc.removeChannel(callSubscription);}catch(_){}}callSubscription=sbc.channel('zentro-v2-call-events-'+u.id).on('postgres_changes',{event:'*',schema:'public',table:'zentro_call_sessions',filter:'callee_id=eq.'+u.id},p=>onCallChange(p.new)).on('postgres_changes',{event:'*',schema:'public',table:'zentro_call_sessions',filter:'caller_id=eq.'+u.id},p=>onCallChange(p.new)).subscribe();try{const {data}=await sbc.from('zentro_call_sessions').select('id,room_name,caller_id,callee_id,media_mode,status').eq('callee_id',u.id).eq('status','ringing').order('created_at',{ascending:false}).limit(1);if(data?.[0])showIncoming(data[0]);}catch(e){console.warn('Incoming calls lookup:',e);}}
+ document.addEventListener('click',async e=>{const logout=e.target.closest('#logoutBtn');if(!logout)return;e.preventDefault();e.stopImmediatePropagation();try{if(liveRoomId)await endLive();if(callId)await endCall();if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}if(typeof logoutZentro==='function')await logoutZentro();}catch(err){console.warn('Zentro media cleanup on logout:',err);if(typeof logoutZentro==='function')await logoutZentro();}},true);
+ $('zentroV2LiveForm')?.addEventListener('submit',startLive);$('zentroV2EndLive')?.addEventListener('click',endLive);$('zentroV2LiveMic')?.addEventListener('click',e=>toggleLocalTrack('audio',e.currentTarget));$('zentroV2LiveCamera')?.addEventListener('click',e=>toggleLocalTrack('video',e.currentTarget));
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-z-chat-action="voice"],[data-z-chat-action="video"]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();startCall(b.dataset.zChatAction==='video'?'video':'audio');},true);
+ document.querySelector('.nav-btn[data-page="live"]')?.addEventListener('click',loadLiveRooms);
+ const s=sb();if(s?.auth?.onAuthStateChange)s.auth.onAuthStateChange((event,session)=>{if(session?.user){setTimeout(()=>{loadLiveRooms();subscribeCalls();},0);}else{if(callSubscription){s.removeChannel(callSubscription);callSubscription=null;}if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}callId=null;liveRoomId=null;incomingCall=null;$('zentroV2CallOverlay')?.classList.remove('open');$('zentroV2Incoming')?.classList.remove('open');$('zentroV2LiveStage')?.setAttribute('hidden','');}});const livePage=$('page-live');if(livePage)new MutationObserver(()=>{if(livePage.classList.contains('active'))loadLiveRooms();}).observe(livePage,{attributes:true,attributeFilter:['class']});
+ setTimeout(()=>{if(me()?.id){loadLiveRooms();subscribeCalls();}},1300);
+ window.zentroV2LoadLiveRooms=loadLiveRooms;window.zentroV2EndCall=endCall;window.zentroV2EndLive=endLive;
 })();
 </script>
 

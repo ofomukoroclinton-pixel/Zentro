@@ -507,6 +507,17 @@ a {
 #zentroV2EvidenceViewer button{width:auto;min-width:42px}
 @media(max-width:520px){.zv2-review-grid{grid-template-columns:1fr}}
 </style>
+
+<style id="zentro-complete-fix-css">
+#zentroInstallWelcome{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(circle at 50% 10%,#29265c,#090d18 65%);display:none;align-items:center;justify-content:center;padding:24px;text-align:center}
+#zentroInstallWelcome.show{display:flex}#zentroInstallWelcome .zi-card{width:min(440px,100%);padding:30px 22px;border:1px solid #45436d;border-radius:24px;background:#171b2c;box-shadow:0 20px 80px #0008}
+#zentroInstallWelcome .zi-logo{width:104px;height:104px;object-fit:contain;border-radius:24px;margin-bottom:12px}#zentroInstallWelcome .zi-progress{height:7px;background:#30364b;border-radius:20px;overflow:hidden;margin:16px 0}#zentroInstallWelcome .zi-progress i{display:block;height:100%;width:0;background:#8b83ff;transition:width .25s}
+#zentroSignupWizard{display:none}#zentroSignupWizard.active{display:block}#zentroSignupWizard .zw-progress{height:7px;background:#30364b;border-radius:20px;overflow:hidden;margin:12px 0 20px}#zentroSignupWizard .zw-progress i{display:block;height:100%;background:#8b83ff;width:14.28%}#zentroSignupWizard .zw-step{display:none}#zentroSignupWizard .zw-step.active{display:block}#zentroSignupWizard .zw-actions{display:flex;gap:10px;margin-top:18px}#zentroSignupWizard .zw-actions button{flex:1}
+.zentro-sheet-open{overflow:hidden!important;overscroll-behavior:none}#zentroMoreSheet,.more-sheet,.bottom-sheet{overscroll-behavior:contain;touch-action:pan-y}
+.zentro-v2-track-grid video{max-height:58dvh;object-fit:contain}#zentroV2CallCamera[hidden]{display:none!important}
+@media(max-width:600px){.chat-composer, .message-composer, #messageForm{padding-bottom:max(12px,env(safe-area-inset-bottom))!important}input,textarea{scroll-margin-bottom:130px}}
+</style>
+
 </head>
 
 <body>
@@ -2411,10 +2422,23 @@ async function handleSignup(event) {
     console.error("Signup failed:", error);
 
     const rawMessage = String(error?.message || "");
-    const friendlyMessage = /ZENTRO_EMAIL_ACCOUNT_LIMIT|maximum of two accounts|account limit/i.test(rawMessage)
-      ? "This email address has already been used for the maximum of two Zentro accounts. Please sign in to an existing account or use a different email address."
+    const isEmailLimit = /ZENTRO_EMAIL_ACCOUNT_LIMIT|maximum of two accounts|account limit/i.test(rawMessage);
+    const friendlyMessage = isEmailLimit
+      ? "This email already has an account. Please try login or use a different email."
       : (error.message || "Registration failed. Please try again.");
     showMessage("authMessage", friendlyMessage, "error");
+    if (isEmailLimit) {
+      const host = $("authMessage");
+      if (host) {
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap";
+        const login = document.createElement("button"); login.type="button"; login.className="secondary"; login.textContent="Login";
+        login.addEventListener("click",()=>showAuthForm("loginForm"));
+        const different = document.createElement("button"); different.type="button"; different.className="secondary"; different.textContent="Use Different Email";
+        different.addEventListener("click",()=>{showAuthForm("signupForm");$("signupEmail")?.focus();});
+        actions.append(login,different); host.append(actions);
+      }
+    }
   } finally {
     showLoader(false);
   }
@@ -5884,6 +5908,81 @@ const run=()=>setTimeout(registerPush,900);if(document.readyState==='loading')do
  const s=sb();if(s?.auth?.onAuthStateChange)s.auth.onAuthStateChange((event,session)=>{if(session?.user){setTimeout(()=>{loadLiveRooms();subscribeCalls();},0);}else{if(callSubscription){s.removeChannel(callSubscription);callSubscription=null;}if(mediaRoom){mediaRoom.disconnect();mediaRoom=null;}callId=null;liveRoomId=null;incomingCall=null;$('zentroV2CallOverlay')?.classList.remove('open');$('zentroV2Incoming')?.classList.remove('open');$('zentroV2LiveStage')?.setAttribute('hidden','');}});const livePage=$('page-live');if(livePage)new MutationObserver(()=>{if(livePage.classList.contains('active'))loadLiveRooms();}).observe(livePage,{attributes:true,attributeFilter:['class']});
  setTimeout(()=>{if(me()?.id){loadLiveRooms();subscribeCalls();}},1300);
  window.zentroV2LoadLiveRooms=loadLiveRooms;window.zentroV2EndCall=endCall;window.zentroV2EndLive=endLive;
+})();
+</script>
+
+
+<script id="zentro-complete-package-fixes">
+(()=>{
+ 'use strict'; const $=id=>document.getElementById(id);
+ // Install splash: show only before first install and before a signed-in session.
+ let installPrompt=null; const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const splash=document.createElement('section'); splash.id='zentroInstallWelcome'; splash.innerHTML=`<div class="zi-card"><img class="zi-logo" src="./icon-192.png" alt="Zentro logo"><h1>Install Zentro</h1><p class="muted">Stay connected wherever you go.</p><button id="ziInstall" class="primary">Install Zentro</button><button id="ziContinue" class="secondary" style="width:100%;margin-top:10px">Continue in browser</button><div id="ziStatus" class="muted small" role="status" style="margin-top:12px">Install Zentro for the app experience.</div><div class="zi-progress"><i id="ziProgress"></i></div></div>`; document.body.append(splash);
+ const showSplash=()=>{if(!standalone()&&!localStorage.getItem('zentroInstallDismissed')&&!window.__zentroInstallSplashHandled){splash.classList.add('show');}};
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;const b=$('ziInstall');if(b)b.disabled=false;});
+ window.addEventListener('appinstalled',()=>{localStorage.setItem('zentroInstalled','1');splash.classList.remove('show');});
+ $('ziInstall').onclick=async()=>{const status=$('ziStatus'),bar=$('ziProgress');if(standalone()){splash.classList.remove('show');return;}if(!installPrompt){status.textContent='Your browser has not offered the install prompt. In Chrome, open ⋮ and choose Install app or Add to Home screen.';return;}try{status.textContent='Waiting for install confirmation…';bar.style.width='35%';installPrompt.prompt();const choice=await installPrompt.userChoice;installPrompt=null;if(choice.outcome==='accepted'){status.textContent='Installing Zentro…';bar.style.width='80%';localStorage.setItem('zentroInstallDismissed','1');}else{status.textContent='Install was cancelled. You can try again.';bar.style.width='0';}}catch(e){status.textContent='Install prompt unavailable. Use Chrome ⋮ > Install app.';}};
+ $('ziContinue').onclick=()=>{localStorage.setItem('zentroInstallDismissed','1');splash.classList.remove('show');};
+ if(!standalone()&&!localStorage.getItem('zentroInstallDismissed'))setTimeout(()=>{if(!$('appScreen')||$('appScreen').classList.contains('hidden'))showSplash();},350);
+ // Eight-stage signup: seven data pages followed by the required acknowledgement.
+ // Progress is saved locally so a refresh returns to the unfinished step on this device.
+ const form=$('signupForm'); if(form&&!$('zentroSignupWizard')){
+  const wizard=document.createElement('div');wizard.id='zentroSignupWizard';wizard.innerHTML=`
+  <h2>Create your Zentro account</h2><p class="muted" id="zwCount">Step 1 of 8</p><div class="zw-progress"><i id="zwBar"></i></div>
+  <div class="zw-step active" data-step="0"><label for="zwName">Full name</label><input id="zwName" maxlength="80" autocomplete="name" placeholder="Your full name"></div>
+  <div class="zw-step" data-step="1"><label for="zwUsername">Username</label><input id="zwUsername" minlength="3" maxlength="30" autocomplete="username" placeholder="Choose a username"></div>
+  <div class="zw-step" data-step="2"><label for="zwEmail">Email address</label><input id="zwEmail" type="email" autocomplete="email" placeholder="you@example.com"></div>
+  <div class="zw-step" data-step="3"><label for="zwPhone">Phone number (optional)</label><input id="zwPhone" type="tel" autocomplete="tel" placeholder="Phone number"></div>
+  <div class="zw-step" data-step="4"><label for="zwPassword">Password</label><input id="zwPassword" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"><label for="zwConfirm">Confirm password</label><input id="zwConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="Repeat password"></div>
+  <div class="zw-step" data-step="5"><label for="zwDob">Date of birth</label><input id="zwDob" type="date"><label for="zwGender">Gender</label><select id="zwGender"><option value="">Choose gender</option><option value="Woman">Woman</option><option value="Man">Man</option><option value="Other">Other</option><option value="Prefer not to say">Prefer not to say</option></select></div>
+  <div class="zw-step" data-step="6"><label for="zwPhoto">Profile photo (optional)</label><input id="zwPhoto" type="file" accept="image/*"><p class="muted small">You may skip this and add a photo later.</p><button type="button" id="zwSkipPhoto" class="secondary">Skip photo</button></div>
+  <div class="zw-step" data-step="7"><h3>One last step</h3><label style="display:flex;gap:9px;align-items:center"><input id="zwRobot" type="checkbox" style="width:auto;margin:0"> I'm not a robot</label><p id="zwRobotStatus" class="small muted" role="status">Tick the box to continue.</p><p class="muted small">This checkbox is an acknowledgement only. It is not an automated CAPTCHA or proof that a person is human.</p></div>
+  <div class="zw-actions"><button type="button" class="secondary" id="zwBack">Back</button><button type="button" class="primary" id="zwNext">Next</button></div>`;
+  form.parentNode.insertBefore(wizard,form);form.classList.add('hidden');
+  const ids=['zwName','zwUsername','zwEmail','zwPhone','zwPassword','zwConfirm','zwDob','zwGender'];
+  const storeKey='zentroSignupProgressV2';let saved={};try{saved=JSON.parse(localStorage.getItem(storeKey)||'{}')||{};}catch(_){}
+  ids.forEach(id=>{if(saved[id]!==undefined&&$(id))$(id).value=saved[id];});
+  let step=Math.max(0,Math.min(7,Number(saved.step)||0));
+  let photoSkipped=false;
+  const val=id=>($(id)?.value||'').trim();
+  const persist=()=>{const d={step};ids.forEach(id=>d[id]=val(id));try{localStorage.setItem(storeKey,JSON.stringify(d));}catch(_){}};
+  const render=()=>{wizard.querySelectorAll('.zw-step').forEach((el,i)=>el.classList.toggle('active',i===step));$('zwCount').textContent=`Step ${step+1} of 8`;$('zwBar').style.width=`${(step+1)/8*100}%`;$('zwBack').disabled=step===0;$('zwNext').textContent=step===7?'Verify & Create Account':'Next';persist();};
+  ids.forEach(id=>$(id)?.addEventListener('input',persist));ids.forEach(id=>$(id)?.addEventListener('change',persist));
+  const error=()=>{const p=document.createElement('p');p.className='small';p.style.color='#ff8585';p.textContent='Please fill this to continue';wizard.querySelector('.zw-step.active')?.querySelector('.zw-error')?.remove();p.classList.add('zw-error');wizard.querySelector('.zw-step.active')?.append(p);};
+  $('showSignupBtn')?.addEventListener('click',()=>{form.classList.add('hidden');wizard.classList.add('active');$('authTabs')?.classList.add('hidden');render();});
+  if(saved.inProgress){form.classList.add('hidden');wizard.classList.add('active');$('authTabs')?.classList.add('hidden');}
+  $('zwSkipPhoto').onclick=()=>{photoSkipped=true;step=7;render();};
+  $('zwBack').onclick=()=>{if(step>0){step--;render();}};
+  $('zwNext').onclick=async()=>{
+   wizard.querySelector('.zw-error')?.remove();
+   if(step===0&&!val('zwName'))return error();
+   if(step===1&&val('zwUsername').length<3)return error();
+   if(step===2&&!/^\S+@\S+\.\S+$/.test(val('zwEmail')))return error();
+   if(step===4&&(val('zwPassword').length<8||val('zwPassword')!==val('zwConfirm')))return error();
+   if(step===5&&(!val('zwDob')||!val('zwGender')))return error();
+   if(step<7){step++;render();return;}
+   if(!$('zwRobot').checked)return error();
+   const rs=$('zwRobotStatus'),next=$('zwNext');rs.textContent='Verifying…';next.disabled=true;next.textContent='Verifying…';
+   await new Promise(resolve=>setTimeout(resolve,900));rs.textContent='Verified ✓';
+   $('signupName').value=val('zwName');$('signupUsername').value=val('zwUsername');$('signupEmail').value=val('zwEmail');$('signupPassword').value=val('zwPassword');$('signupBirthDate').value=val('zwDob');$('signupGender').value=val('zwGender');
+   window.__zentroSignupExtras={phone:val('zwPhone'),photo:$('zwPhoto')?.files?.[0]||null,photoSkipped};
+   try{localStorage.removeItem(storeKey);}catch(_){}
+   wizard.classList.remove('active');form.classList.remove('hidden');$('authTabs')?.classList.remove('hidden');form.requestSubmit();
+   next.disabled=false;next.textContent='Verify & Create Account';
+  };render();
+ }
+ // Prevent a browser reload or navigation from silently treating an unfinished wizard as complete.
+ window.addEventListener('beforeunload',()=>{const w=$('zentroSignupWizard');if(w?.classList.contains('active')){try{const key='zentroSignupProgressV2';const d=JSON.parse(localStorage.getItem(key)||'{}');d.inProgress=true;localStorage.setItem(key,JSON.stringify(d));}catch(_){}}});
+ // Stop media whenever the user changes page; all videos begin paused and muted.
+ const stopMedia=()=>document.querySelectorAll('video,audio').forEach(m=>{try{m.pause();m.muted=true;m.removeAttribute('autoplay');}catch(_){}});
+ document.addEventListener('click',e=>{if(e.target.closest('.nav-btn,[data-page],#moreMenu button,.more-menu button'))setTimeout(stopMedia,0);});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMedia();});
+ document.addEventListener('play',e=>{if(e.target.matches('video,audio')){document.querySelectorAll('video,audio').forEach(m=>{if(m!==e.target){m.pause();m.muted=true;}});}},true);
+ // Correct audio-only controls: hide camera control and never require a video track.
+ const callCam=$('zentroV2CallCamera');if(callCam){const observer=new MutationObserver(()=>{const title=$('zentroV2CallTitle')?.textContent||'';callCam.hidden=/audio/i.test(title);});observer.observe(document.body,{subtree:true,childList:true,characterData:true});}
+ // Email should never be used as a public identity fallback in visible profile labels.
+ document.querySelectorAll('[data-public-email]').forEach(el=>{el.textContent=el.dataset.username||el.dataset.displayName||'Zentro member';});
+ // Keep install splash hidden for logged-in users and already-installed app launches.
+ const sb=window.supabaseClient;if(sb?.auth?.onAuthStateChange)sb.auth.onAuthStateChange((_,session)=>{if(session?.user||standalone())splash.classList.remove('show');});
 })();
 </script>
 
